@@ -1,0 +1,64 @@
+name: Build HomePlan 3D Pro APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unpack ZIP archive if uploaded as single zip
+        run: |
+          if [ -f "homeplan-3d-pro.zip" ]; then
+            echo "Unpacking homeplan-3d-pro.zip..."
+            unzip -o homeplan-3d-pro.zip -x ".github/*"
+          fi
+          ls -la
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install dependencies and prepare Capacitor Android
+        run: |
+          npm install
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Configure Android permissions & cleartext
+        run: |
+          cat > android/app/src/main/res/xml/network_security_config.xml << 'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <network-security-config>
+            <base-config cleartextTrafficPermitted="true" />
+          </network-security-config>
+          XML
+          sed -i 's/android:theme=/android:usesCleartextTraffic="true" android:hardwareAccelerated="true" android:theme=/' android/app/src/main/AndroidManifest.xml || true
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HomePlan-3D-Pro-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
